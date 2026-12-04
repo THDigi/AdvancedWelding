@@ -349,56 +349,64 @@ namespace Digi.AdvancedWelding
 
                 bool result = true;
 
-                // check gridToMerge's blocks against grid's blocks
                 foreach(IMySlimBlock slimGridB in internalGridB.GetBlocks()) // get blocks without intermediary lists
                 {
                     if(slimGridB.FatBlock == padB)
-                        continue;
+                        continue; // skip the involved weld pad
 
-                    // ignore all pads
-                    //if(IsWeldPad(slimGridB.BlockDefinition.Id))
-                    //    continue;
+                    IMyCubeBlock fatGridB = slimGridB.FatBlock; // can be null for deformable armor
 
-                    Vector3I pos = Vector3I.Transform(slimGridB.Position, transform);
-                    IMySlimBlock slimGridA = gridA.GetCubeBlock(pos);
-
-                    if(slimGridA != null)
+                    if(fatGridB?.GameLogic?.GetAs<WeldPad>() != null)
                     {
-                        if(slimGridA.FatBlock == padA)
-                            continue;
-
-                        // ignore all pads
-                        //if(IsWeldPad(slimGridA.BlockDefinition.Id))
-                        //    continue;
-
-                        //MyAPIGateway.Utilities.ShowNotification($"{(master ? "master" : "slavetest")} :: {slimGrid1.BlockDefinition.ToString()} OVERLAPS {slimGrid2.BlockDefinition.ToString()}", 16);
-                        //DebugDraw(slimGrid1.CubeGrid, slimGrid1.Min, slimGrid1.Max, Color.Red, master);
-                        //DebugDraw(slimGrid2.CubeGrid, slimGrid2.Min, slimGrid2.Max, Color.Yellow, master);
-                        //result = false;
-                        //continue;
-
-                        bool isWeldPadA = (slimGridA?.FatBlock?.GameLogic?.GetAs<WeldPad>() != null);
-                        bool isWeldPadB = (slimGridB?.FatBlock?.GameLogic?.GetAs<WeldPad>() != null);
-
-                        if(isWeldPadA || isWeldPadB)
-                        {
-                            if(isWeldPadA)
-                                weldPadsOverlapping.Add(slimGridA);
-
-                            if(isWeldPadB)
-                                weldPadsOverlapping.Add(slimGridB);
-                        }
-                        else
-                        {
-                            blocksOverlapping.Add(slimGridA);
-                            blocksOverlapping.Add(slimGridB);
-                            result = false;
-                        }
-
-                        // allow more blocks to be found
+                        weldPadsOverlapping.Add(slimGridB);
+                        continue; // skip other weldpads
                     }
 
-                    //DebugDraw(grid1, pos, pos, Color.Blue, master);
+                    Vector3I min = slimGridB.Min;
+                    Vector3I max = slimGridB.Max;
+                    var iterator = new Vector3I_RangeIterator(ref min, ref max);
+                    do
+                    {
+                        Vector3I posGridB = iterator.Current;
+                        Vector3I posGridA = Vector3I.Transform(posGridB, transform);
+                        iterator.MoveNext();
+
+                        IMySlimBlock slimGridA = gridA.GetCubeBlock(posGridA);
+
+                        if(slimGridA == null)
+                            continue; // no block, no overlap, skip
+
+                        #region Conditions to skip overlaps
+                        if(slimGridA.FatBlock == padA)
+                            continue; // skip the involved weld pad
+
+                        IMyCubeBlock fatGridA = slimGridA.FatBlock; // can be null for deformable armor
+
+                        if(fatGridA?.GameLogic?.GetAs<WeldPad>() != null)
+                        {
+                            weldPadsOverlapping.Add(slimGridA);
+                            continue; // skip other weldpads
+                        }
+
+                        // the game added this check in the past few years
+                        IMyPistonBase pistonBase = (fatGridA as IMyPistonBase) ?? (fatGridB as IMyPistonBase);
+                        IMyPistonTop pistonTop = (fatGridA as IMyPistonTop) ?? (fatGridB as IMyPistonTop);
+                        if(pistonBase != null && pistonTop != null)
+                        {
+                            bool skip = (pistonTop.Base != null && pistonTop.Base.EntityId == pistonBase.EntityId)
+                                     || (pistonBase.Top != null && pistonBase.Top.EntityId == pistonTop.EntityId);
+                            if(skip)
+                                continue;
+                        }
+                        #endregion
+
+                        // if it reaches here it means the blocks are overlapping!
+
+                        blocksOverlapping.Add(slimGridA);
+                        blocksOverlapping.Add(slimGridB);
+                        result = false; // mark result but continue to get all overlapping ones for printing
+                    }
+                    while(iterator.IsValid());
                 }
 
                 return result;

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Game.Entities;
 using VRage.Game.ModAPI;
 using VRageMath;
@@ -126,11 +127,53 @@ namespace Digi.AdvancedWelding
                         Quaternion effectLocalOrientation = Quaternion.CreateFromRotationMatrix(matrixForEffects);
                         WeldEffectsPacket packet = new WeldEffectsPacket(newGrid.EntityId, effectLocalPos, effectLocalOrientation);
                         Main.Networking.SendToServer(packet);
+
+                        CheckMergedGrid((MyCubeGrid)newGrid);
                     }
                 }
                 catch(Exception e)
                 {
                     Log.Error(e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ensure the grid has no blocks overlapping cells which would result in block loss.
+        /// If any are found it would detach them.
+        /// </summary>
+        static void CheckMergedGrid(MyCubeGrid grid)
+        {
+            int maxCells = (Vector3I.One + (grid.Max - grid.Min)).Size;
+            HashSet<Vector3I> cells = new HashSet<Vector3I>(maxCells);
+            List<IMySlimBlock> forceDetach = new List<IMySlimBlock>(0);
+
+            foreach(IMySlimBlock slim in grid.GetBlocks())
+            {
+                Vector3I min = slim.Min;
+                Vector3I max = slim.Max;
+                var iterator = new Vector3I_RangeIterator(ref min, ref max);
+                do
+                {
+                    if(!cells.Add(iterator.Current))
+                    {
+                        forceDetach.Add(slim);
+                    }
+
+                    iterator.MoveNext();
+                }
+                while(iterator.IsValid());
+            }
+
+            if(forceDetach.Count > 0)
+            {
+                // crashing is an option but would be more disruptive to players that have nothing to do with the event...
+
+                Log.Error($"Blocks overlap in new weldpadded grid {grid.DisplayName} ({grid.EntityId}), would've vanished on reload so forced detach on these positions:\n - {string.Join("\n - ", forceDetach.Select(s => s.Position))}", "Forced re-detach because blocks overlap");
+
+                foreach(var slim in forceDetach)
+                {
+                    DetachHandler.DetachBlock(slim);
                 }
             }
         }

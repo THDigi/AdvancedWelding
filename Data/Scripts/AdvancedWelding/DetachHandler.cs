@@ -354,7 +354,7 @@ namespace Digi.AdvancedWelding
             {
                 data.GrindedTimes = 0;
                 ProgressPacket.Send(attackerSteamId, DetachState.DetachComplete);
-                DetachBlock(block, grinder);
+                DetachBlock(block);
             }
             else
             {
@@ -371,7 +371,7 @@ namespace Digi.AdvancedWelding
         //    MyLog.Default.WriteLineAndConsole($"### DEBUG {Log.ModName}: {msg}");
         //}
 
-        static void DetachBlock(IMySlimBlock block, IMyAngleGrinder grinder)
+        public static void DetachBlock(IMySlimBlock block, bool particles = true)
         {
             if(!MyAPIGateway.Session.IsServer)
                 return;
@@ -397,9 +397,12 @@ namespace Digi.AdvancedWelding
                 blockDef.MountPoints = originalMounts;
             }
 
-            // sending "to server" so that it happens serverside too if server is a player (or singleplayer).
-            DetachEffectsPacket packet = new DetachEffectsPacket(block);
-            AdvancedWeldingMod.Instance.Networking.SendToServer(packet);
+            if(particles)
+            {
+                // sending "to server" so that it happens serverside too if server is a player (or singleplayer).
+                DetachEffectsPacket packet = new DetachEffectsPacket(block);
+                AdvancedWeldingMod.Instance.Networking.SendToServer(packet);
+            }
         }
 
         void CheckRecentlySplit()
